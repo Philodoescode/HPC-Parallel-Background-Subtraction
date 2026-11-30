@@ -14,7 +14,12 @@ Add `C:\msys64\ucrt64\bin` to your PATH. Running MPI programs also needs the Mic
 
 ## Dataset
 
-CDnet2014 `highway`: 1700 frames, 320×240. Download [highway.zip](https://changedetection.net/static/dataset/baseline/highway.zip) and put `highway/input/*.jpg` in `datasets/highway/`. `datasets/` is git-ignored.
+Two CDnet2014 traffic scenes, both 320×240. Put each zip's `input/*.jpg` in `datasets/<name>/` (and `groundtruth/*.png` in `datasets/<name>_groundtruth/` if you want to run the TH sweep). `datasets/` is git-ignored.
+
+| Name | Frames | Download |
+|--|--|--|
+| `highway` | 1700 | [highway.zip](https://changedetection.net/static/dataset/baseline/highway.zip) (27.8 MB) |
+| `turnpike` | 1500 | [turnpike_0_5fps.zip](https://changedetection.net/static/dataset/lowFramerate/turnpike_0_5fps.zip) (17.3 MB) |
 
 Larger copies for scaling tests (same file names):
 
@@ -54,7 +59,7 @@ The OpenMP and MPI outputs must match the sequential ones byte for byte. Use exa
 | Sum | `int` per pixel (exact in any order, so any split or reduction gives the same result). Never sum in `float`. |
 | Background | `B = (float)sum / M`, saved as `(unsigned char)(B + 0.5f)` |
 | Mask | `fabsf(B - target) > TH ? 255 : 0` (strict `>`) |
-| TH | 40 (tuned against CDnet ground truth with `scripts/th_sweep.py`, F1 = 0.770) |
+| TH | Same value in all three versions for a given scene: **40 for highway** (F1 0.770), **20 for turnpike** (F1 0.847). Tuned against CDnet ground truth with `scripts/th_sweep.py <name>`. |
 
 Check: write through `save_gray`, then compare:
 
