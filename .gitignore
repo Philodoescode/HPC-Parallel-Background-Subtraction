@@ -1,0 +1,54 @@
+# Compiled Object files & Executables
+*.o
+*.obj
+*.out
+*.exe
+*.app
+*.dll
+*.so
+*.dylib
+*.lib
+*.a
+*.pdb
+*.ilk
+
+# Build directories
+build/
+bin/
+Debug/
+Release/
+x64/
+x86/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.sln.docstates
+*.VC.db
+*.VC.opendb
+ipch/
+
+# VS Code & Other IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Large Datasets & Generated Output Images
+# (Keep heavy frame streams and test outputs out of Git)
+datasets/
+dataset/
+output/
+outputs/
+results/*.png
+results/*.jpg
+results/*.bmp
+
+# Temporary benchmark logs
+*.log
