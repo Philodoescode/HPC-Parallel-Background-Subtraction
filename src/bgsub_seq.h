@@ -4,7 +4,7 @@
 
 /*
  * Sequential background subtraction (the reference version).
- * The OpenMP and MPI versions must give exactly the same images (see README).
+ * The OpenMP version must give exactly the same images.
  *
  *   frames : M grayscale frames of N pixels each, stored one after another
  *            (frame m starts at frames + m*N)

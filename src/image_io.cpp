@@ -32,12 +32,12 @@ void save_gray(const char* path, const unsigned char* img, int w, int h) {
     }
 }
 
-unsigned char* load_frames(const char* pattern, int M, int* w, int* h) {
+unsigned char* load_frames(const char* pattern, int first, int M, int* w, int* h) {
     unsigned char* frames = nullptr;
     size_t N = 0;
     char path[1024];
     for (int m = 0; m < M; ++m) {
-        snprintf(path, sizeof path, pattern, m + 1);
+        snprintf(path, sizeof path, pattern, first + m);
         int fw, fh;
         unsigned char* f = load_gray(path, &fw, &fh);
         if (m == 0) {
@@ -50,7 +50,7 @@ unsigned char* load_frames(const char* pattern, int M, int* w, int* h) {
                 exit(1);
             }
         } else if (fw != *w || fh != *h) {
-            fprintf(stderr, "%s is %dx%d, expected %dx%d like frame 1\n", path, fw, fh, *w, *h);
+            fprintf(stderr, "%s is %dx%d, expected %dx%d like the first frame\n", path, fw, fh, *w, *h);
             exit(1);
         }
         memcpy(frames + (size_t)m * N, f, N);
