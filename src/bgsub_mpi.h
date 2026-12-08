@@ -5,6 +5,18 @@
 #include <cstddef>
 #include <vector>
 
+/* Step 1a on one rank: add `count` frames into sum[] (frame-outer, pixel-inner).
+   __restrict tells the compiler sum[] and the frames do not overlap, so it can
+   use SIMD instructions, as it already does for the sequential kernel. */
+static void add_frames(const unsigned char* frames, int count, int N, int* __restrict sum)
+{
+    for (int m = 0; m < count; ++m) {
+        const unsigned char* frame = frames + (size_t)m * N;
+        for (int i = 0; i < N; ++i)
+            sum[i] += frame[i];
+    }
+}
+
 /*
  * MPI distributed-memory background subtraction.
  *
@@ -81,11 +93,7 @@ static void bgsub_mpi(const unsigned char* frames, int M, int N,
 
     /* 2) Step 1a: each rank sums its local_M frames */
     std::vector<int> local_sum((size_t)N, 0);
-    for (int m = 0; m < local_M; ++m) {
-        const unsigned char* frame = local_frames + (size_t)m * N;
-        for (int i = 0; i < N; ++i)
-            local_sum[i] += frame[i];
-    }
+    add_frames(local_frames, local_M, N, local_sum.data());
     std::vector<unsigned char>().swap(recv_frames);
 
     /* 3) Partition N pixels across ranks and reduce-scatter sums */

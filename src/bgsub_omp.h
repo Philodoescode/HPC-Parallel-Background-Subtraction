@@ -31,11 +31,14 @@ static void bgsub_omp(const unsigned char* frames, int M, int N,
     /* Step 1a: add every frame into sum[].
        Frame loop outside (same as seq), pixel loop inside is split among threads.
        Each thread reads its own part of the frame in order, and no two threads
-       write the same sum[i], so there is no race. */
+       write the same sum[i], so there is no race.
+       "simd" also lets each thread use SIMD instructions on its part: without it,
+       gcc -O2 vectorizes the sequential loop but not this one (it cannot prove
+       that sum[] and the frame do not overlap), and each thread runs ~2x slower. */
     for (int m = 0; m < M; m++) {
         const unsigned char* frame = frames + (size_t)m * N;
 
-        #pragma omp parallel for
+        #pragma omp parallel for simd
         for (int i = 0; i < N; i++) {
             sum[i] += frame[i];
         }
