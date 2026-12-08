@@ -1,5 +1,6 @@
-"""TH tuning: run seq.exe over a range of thresholds, score each mask against the
-CDnet2014 ground truth, and build a side-by-side montage for the report.
+"""TH tuning: run the sequential version (bin/main seq) over a range of thresholds,
+score each mask against the CDnet2014 ground truth, and build a side-by-side
+montage for the report.
 
 Data (CDnet2014, https://changedetection.net):
   highway  : static/dataset/baseline/highway.zip
@@ -10,7 +11,7 @@ Ground truth is only valid inside each sequence's temporalROI.txt range.
 GT labels: 0 static, 50 shadow (counted as background), 85 outside ROI and
 170 unknown (both ignored), 255 moving object.
 
-usage (from the repo root, after building bin/seq.exe):
+usage (from the repo root, after building bin/main with `make all`):
   uv run --no-project --with pillow -- python -I scripts/th_sweep.py [highway|turnpike]
 """
 
@@ -20,7 +21,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-SEQ = str(Path("bin/seq.exe").resolve())  # Windows won't run a relative exe path
+# Windows won't run a relative exe path, so resolve it; the Makefile builds
+# bin/main (gcc adds .exe on Windows).
+MAIN = next((p for p in (Path("bin/main.exe"), Path("bin/main")) if p.is_file()), None)
+if MAIN is None:
+    raise SystemExit("bin/main not found; build it first with `make all`")
+MAIN = str(MAIN.resolve())
 # name -> (frames to average, target frames inside the GT-valid range)
 DATASETS = {
     "highway": (1700, [600, 1000, 1400]),   # GT valid 470-1700
@@ -28,7 +34,8 @@ DATASETS = {
 }
 NAME = sys.argv[1] if len(sys.argv) > 1 else "highway"
 M, TARGETS = DATASETS[NAME]
-FRAMES = f"datasets/{NAME}/in%06d.jpg"
+FOLDER = f"datasets/{NAME}"  # bin/main finds the frame naming pattern by itself
+FRAMES = f"{FOLDER}/in%06d.jpg"  # used only to load input tiles for the montage
 GT_DIR = Path(f"datasets/{NAME}_groundtruth")
 MONTAGE = Path(f"output/th_tuning_{NAME}.png")
 THS = [10, 15, 20, 25, 30, 40, 50]
@@ -59,7 +66,7 @@ for th in THS:
     scores = []
     for t in TARGETS:
         out = f"output/th/{NAME}/TH{th}_t{t}"
-        subprocess.run([SEQ, FRAMES, str(M), str(t), str(th), out], check=True, capture_output=True)
+        subprocess.run([MAIN, "seq", FOLDER, str(M), str(t), str(th), out], check=True, capture_output=True)
         scores.append(score(f"{out}/Foreground_Mask.png", GT_DIR / f"gt{t:06d}.png"))
     p, r, f = (sum(s[i] for s in scores) / len(scores) for i in range(3))
     print(f"{th:>4} {p:>9.3f} {r:>7.3f} {f:>6.3f}")
