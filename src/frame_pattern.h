@@ -92,7 +92,7 @@ static bool find_frames(const std::string& folder, int& M, std::vector<std::stri
         std::string ext = e.path().extension().string();
         if (!is_image_ext(ext)) continue;
 
-        std::string path = e.path().string();
+        std::string path = e.path().generic_string();   /* forward slashes on every OS */
         all.push_back(path);
 
         /* split the file name into <prefix><digits> */
