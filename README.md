@@ -73,7 +73,7 @@ make test-mpi   # MPI kernel self-check (tests 2x2, uneven 5x7, synthetic 17x123
 ## Shared code
 
 - `src/image_io.h`: `load_gray`, `save_gray`, `load_frames`. Images are flattened 1D `unsigned char` arrays, `N = W*H`. Frame `m` starts at `frames + (size_t)m*N`.
-- `src/frame_pattern.h`: `find_pattern` discovers numbered image files and naming patterns inside a folder.
+- `src/frame_pattern.h`: `find_frames` lists the frames of a folder: the biggest group of numbered files (same prefix and extension) sorted by number, gaps allowed; if the folder has no such sequence, every image in it, sorted by name.
 - `src/bgsub_seq.h`: the sequential reference kernel.
 - `src/bgsub_omp.h`: the OpenMP kernel.
 - `src/bgsub_mpi.h`: the MPI distributed-memory kernel.

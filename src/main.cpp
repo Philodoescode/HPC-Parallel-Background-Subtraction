@@ -1,9 +1,9 @@
 /*
  * Background subtraction: one main for both versions.
  * The frame folder is given instead of a filename pattern: main looks inside
- * the folder and finds the naming pattern of the frames by itself
- * (e.g. in000001.jpg, in000002.jpg, ... -> "<folder>/in%06d.jpg") and the number
- * of the first frame (1 or 0, e.g. frame_0000.jpg). M frames are used starting from it;
+ * the folder and finds the frames by itself (see frame_pattern.h): numbered files
+ * (in000001.jpg, frame_0.png, ...) sorted by number, or else every image of the
+ * folder sorted by name. The first M frames are used;
  * <target_index> counts inside those M frames (1 = the first one).
  *
  * usage:
@@ -23,6 +23,7 @@
 #include <omp.h>        /* omp_get_wtime() timer + omp_set_num_threads() */
 
 #include <string>
+#include <vector>
 
 #include "bgsub_seq.h"
 #include "bgsub_omp.h"
@@ -82,12 +83,13 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    /* find the frame naming pattern from the folder (stderr: keeps the result line clean) */
-    std::string pattern_str;
-    int first;
-    if (!find_pattern(folder, M, pattern_str, first))
+    /* find the frame files in the folder */
+    std::vector<std::string> files;
+    if (!find_frames(folder, M, files))
         return 1;
-    const char* pattern = pattern_str.c_str();
+    std::vector<const char*> paths;
+    for (const std::string& f : files)
+        paths.push_back(f.c_str());
 
     /* M is final now (it was set from the folder if it was 0) */
     if (target == 0)
@@ -96,7 +98,8 @@ int main(int argc, char* argv[])
         printf("target_index must be between 1 and M (got target=%d, M=%d)\n", target, M);
         return 1;
     }
-    fprintf(stderr, "frame pattern found: %s (frames %d..%d)\n", pattern, first, first + M - 1);
+    /* stderr: keeps the result line on stdout clean */
+    fprintf(stderr, "frames found: %d (%s ... %s)\n", M, paths[0], paths[M - 1]);
 
     if (use_omp)
         omp_set_num_threads(num_threads);
@@ -106,7 +109,7 @@ int main(int argc, char* argv[])
 
     /* 1) Read the M frames from disk (timed separately from the algorithm) */
     start = omp_get_wtime();
-    unsigned char* frames = load_frames(pattern, first, M, &w, &h);
+    unsigned char* frames = load_frames(paths.data(), M, &w, &h);
     end = omp_get_wtime();
     read_time = end - start;
 

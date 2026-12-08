@@ -1,8 +1,13 @@
 #pragma once
 /*
  * Shared frame-folder discovery helper for Sequential/OpenMP and MPI drivers.
- * Looks inside `folder` for numbered image files (jpg, jpeg, png, bmp) and builds
- * the printf pattern (e.g. "datasets/highway/in%06d.jpg") plus the starting index.
+ * Looks inside `folder` for image files and returns the list of frame paths in order.
+ *
+ *   - Numbered frames (in000001.jpg, frame_0.png, f1.png ... f10.png, f01.png ... f100.png):
+ *     the biggest group of files sharing the same prefix and extension is the frame
+ *     sequence, sorted by its number. Gaps in the numbering are allowed.
+ *   - Any other folder (street.png, car.jpg, ...): every image in it is used,
+ *     sorted by name (numbers inside names compare by value: a2 < a10).
  */
 #include <stdio.h>
 
@@ -12,6 +17,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -21,16 +27,55 @@ static std::string to_lower_str(std::string s)
     return s;
 }
 
+/* Image formats stb_image can read */
+static bool is_image_ext(const std::string& ext)
+{
+    static const char* exts[] = {".jpg", ".jpeg", ".png", ".bmp", ".tga", ".gif",
+                                 ".pgm", ".ppm", ".pnm", ".psd"};
+    std::string le = to_lower_str(ext);
+    for (const char* e : exts)
+        if (le == e) return true;
+    return false;
+}
+
+/* "Natural" order: digit runs compare by value, so frame2 < frame10 and f01 < f100.
+   Ties (f1 vs f01) fall back to plain text order so the result is always the same. */
+static bool natural_less(const std::string& a, const std::string& b)
+{
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (std::isdigit((unsigned char)a[i]) && std::isdigit((unsigned char)b[j])) {
+            size_t i2 = i, j2 = j;
+            while (i2 < a.size() && std::isdigit((unsigned char)a[i2])) i2++;
+            while (j2 < b.size() && std::isdigit((unsigned char)b[j2])) j2++;
+            /* skip leading zeros, then the longer number is bigger */
+            size_t si = i, sj = j;
+            while (si + 1 < i2 && a[si] == '0') si++;
+            while (sj + 1 < j2 && b[sj] == '0') sj++;
+            if (i2 - si != j2 - sj) return (i2 - si) < (j2 - sj);
+            int c = a.compare(si, i2 - si, b, sj, j2 - sj);
+            if (c != 0) return c < 0;
+            i = i2;
+            j = j2;
+        } else {
+            char ca = (char)std::tolower((unsigned char)a[i]);
+            char cb = (char)std::tolower((unsigned char)b[j]);
+            if (ca != cb) return ca < cb;
+            i++;
+            j++;
+        }
+    }
+    if ((a.size() - i) != (b.size() - j)) return (a.size() - i) < (b.size() - j);
+    return a < b;
+}
+
 /*
- * Look inside `folder`, find the numbered image files (jpg, jpeg, png, bmp)
- * and build the printf pattern of the frames, e.g. "datasets/highway/in%06d.jpg".
- * The biggest group of files that share the same prefix and extension is
- * taken as the frame sequence. `first` is the lowest frame number in that group
- * (0 for frame_0000.jpg, 1 for in000001.jpg), so folders that start from 0 or 1 both work.
+ * Find the frames inside `folder` and put their paths, in order, into `files`.
  * M = 0 means "use all the frames of the folder": M is then set to the frame count.
+ * Otherwise the first M frames are used.
  * Returns false (and prints why) on failure.
  */
-static bool find_pattern(const std::string& folder, int& M, std::string& pattern, int& first)
+static bool find_frames(const std::string& folder, int& M, std::vector<std::string>& files)
 {
     std::error_code ec;
     if (!fs::is_directory(folder, ec)) {
@@ -38,79 +83,56 @@ static bool find_pattern(const std::string& folder, int& M, std::string& pattern
         return false;
     }
 
-    struct Group { int count = 0; size_t min_digits = 1000, max_digits = 0; long long min_num = -1; };
-    std::map<std::pair<std::string, std::string>, Group> groups;   /* (prefix, ext) -> group */
+    std::vector<std::string> all;                                       /* every image file */
+    std::map<std::pair<std::string, std::string>, std::vector<std::string>> groups; /* (prefix, ext) -> files */
 
     for (const fs::directory_entry& e : fs::directory_iterator(folder, ec)) {
         if (!e.is_regular_file()) continue;
 
         std::string ext = e.path().extension().string();
-        std::string le = to_lower_str(ext);
-        if (le != ".jpg" && le != ".jpeg" && le != ".png" && le != ".bmp") continue;
+        if (!is_image_ext(ext)) continue;
+
+        std::string path = e.path().string();
+        all.push_back(path);
 
         /* split the file name into <prefix><digits> */
         std::string stem = e.path().stem().string();
         size_t pos = stem.size();
         while (pos > 0 && std::isdigit((unsigned char)stem[pos - 1])) pos--;
-        size_t digits = stem.size() - pos;
-        if (digits == 0) continue;                       /* no number at the end of the name */
+        if (pos == stem.size()) continue;                /* no number at the end of the name */
 
-        Group& g = groups[{stem.substr(0, pos), ext}];
-        g.count++;
-        g.min_digits = std::min(g.min_digits, digits);
-        g.max_digits = std::max(g.max_digits, digits);
-        long long num = std::stoll(stem.substr(pos));
-        if (g.min_num < 0 || num < g.min_num) g.min_num = num;
+        groups[{stem.substr(0, pos), to_lower_str(ext)}].push_back(path);
     }
 
-    if (groups.empty()) {
-        printf("no numbered image files (jpg, jpeg, png, bmp) found in '%s'\n", folder.c_str());
+    if (all.empty()) {
+        printf("no image files (jpg, jpeg, png, bmp, tga, gif, pgm, ppm, pnm, psd) found in '%s'\n",
+               folder.c_str());
         return false;
     }
 
-    auto best = groups.begin();
-    for (auto it = groups.begin(); it != groups.end(); ++it)
-        if (it->second.count > best->second.count) best = it;
+    /* the biggest numbered group is the frame sequence ... */
+    const std::vector<std::string>* best = nullptr;
+    for (const auto& g : groups)
+        if (best == nullptr || g.second.size() > best->size()) best = &g.second;
 
-    const std::string& prefix = best->first.first;
-    const std::string& ext = best->first.second;
-    const Group& g = best->second;
+    /* ... unless there is no real sequence (fewer than 2 numbered files with the same
+       prefix): then every image of the folder is a frame */
+    if (best != nullptr && best->size() >= 2)
+        files = *best;
+    else
+        files = all;
 
-    /* zero padded names (in000001) -> %06d, plain numbers (frame1, frame10) -> %d */
-    std::string number = "%d";
-    if (g.min_digits == g.max_digits)
-        number = "%0" + std::to_string(g.min_digits) + "d";
+    std::sort(files.begin(), files.end(), natural_less);
 
-    std::string safe_prefix;                              /* a '%' in the file name must be doubled */
-    for (char c : prefix) { if (c == '%') safe_prefix += '%'; safe_prefix += c; }
-
-    fs::path base(folder);
-    std::string dir = base.string();
-    if (!dir.empty() && dir.back() != '/' && dir.back() != fs::path::preferred_separator)
-        dir += '/';
-    pattern = dir + safe_prefix + number + ext;
-
-    first = (int)g.min_num;
-
+    int count = (int)files.size();
     if (M == 0)
-        M = g.count;                                      /* default: all the frames of the folder */
+        M = count;                                        /* default: all the frames of the folder */
 
-    if (M > g.count) {
-        printf("M=%d is more than the %d frames found in '%s' (pattern '%s')\n",
-               M, g.count, folder.c_str(), pattern.c_str());
+    if (M > count) {
+        printf("M=%d is more than the %d frames found in '%s'\n", M, count, folder.c_str());
         return false;
     }
 
-    /* the M frames first .. first+M-1 must all be there (no gaps) */
-    char path[1024];
-    for (int m = 0; m < M; m++) {
-        snprintf(path, sizeof path, pattern.c_str(), first + m);
-        if (!fs::exists(path, ec)) {
-            printf("frame number %d not found: expected '%s'\n", first + m, path);
-            printf("the folder has %d frames named like '%s' starting from %d (numbers must have no gaps)\n",
-                   g.count, pattern.c_str(), first);
-            return false;
-        }
-    }
+    files.resize(M);                                      /* keep the first M frames */
     return true;
 }

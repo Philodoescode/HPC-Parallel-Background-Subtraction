@@ -1,6 +1,6 @@
 /*
  * MPI driver for parallel background subtraction.
- * Rank 0 discovers the frame pattern, loads the frames, and saves the two
+ * Rank 0 finds the frame files in the folder, loads the frames, and saves the two
  * output PNGs. All ranks collaborate in bgsub_mpi() to compute the background
  * mean and foreground mask.
  *
@@ -19,6 +19,7 @@
 #include <stdlib.h>
 
 #include <string>
+#include <vector>
 
 #include "bgsub_mpi.h"
 #include "frame_pattern.h"
@@ -41,10 +42,11 @@ int main(int argc, char* argv[])
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 
     int ok = 1;
-    int M = 0, target = 0, first = 0, w = 0, h = 0, N = 0;
+    int M = 0, target = 0, w = 0, h = 0, N = 0;
     float TH = 0.0f;
     const char* out_dir = nullptr;
-    std::string pattern_str;
+    std::vector<std::string> files;
+    std::vector<const char*> paths;
 
     unsigned char* frames = nullptr;
     unsigned char* bg = nullptr;
@@ -66,7 +68,7 @@ int main(int argc, char* argv[])
             if (M < 0 || target < 0) {
                 printf("invalid input values (need M >= 0, target_index >= 0)\n");
                 ok = 0;
-            } else if (!find_pattern(folder, M, pattern_str, first)) {
+            } else if (!find_frames(folder, M, files)) {
                 ok = 0;
             } else {
                 if (target == 0)
@@ -79,12 +81,13 @@ int main(int argc, char* argv[])
         }
 
         if (ok) {
-            fprintf(stderr, "frame pattern found: %s (frames %d..%d)\n",
-                    pattern_str.c_str(), first, first + M - 1);
+            for (const std::string& f : files)
+                paths.push_back(f.c_str());
+            fprintf(stderr, "frames found: %d (%s ... %s)\n", M, paths[0], paths[M - 1]);
 
             /* 1) Read the M frames from disk on rank 0 (timed separately from algo) */
             double t0 = MPI_Wtime();
-            frames = load_frames(pattern_str.c_str(), first, M, &w, &h);
+            frames = load_frames(paths.data(), M, &w, &h);
             read_time = MPI_Wtime() - t0;
 
             N = w * h;
